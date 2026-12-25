@@ -1,0 +1,39 @@
+﻿# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE settings
+.vscode/
+
+# MLflow tracking data
+mlruns/
+mlflow.db
+
+# Model weights
+*.pt
+*.onnx
+models/*
+!models/.gitkeep
+
+# Input datasets and generated outputs
+data/*
+!data/.gitkeep
+
+# Training outputs
+runs/
+
+# Logs
+*.log
+
+# Environment variables and secrets
+.env
+.env.*
+
+# OS files
+.DS_Store
+Thumbs.db
