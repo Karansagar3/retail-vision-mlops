@@ -1,5 +1,6 @@
 
 from pathlib import Path
+from functools import lru_cache
 import os
 import time
 
@@ -19,44 +20,49 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 # --------------------------------------------------
-# Model loading
+# Model loading (Lazy loading)
 # --------------------------------------------------
 
-if os.getenv("DOCKER_ENV", "").lower() == "true":
+@lru_cache(maxsize=1)
+def load_model():
 
     # Docker environment: load packaged YOLO weights
-    MODEL_PATH = PROJECT_ROOT / "models" / "best.pt"
+    if os.getenv("DOCKER_ENV", "").lower() == "true":
 
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(
-            f"YOLO model weights not found: {MODEL_PATH}"
+        model_path = PROJECT_ROOT / "models" / "best.pt"
+
+        if not model_path.exists():
+            raise FileNotFoundError(
+                f"YOLO model weights not found: {model_path}"
+            )
+
+        print("Loading YOLO model inside Docker...")
+
+        model = YOLO(str(model_path))
+
+    else:
+
+        # Local environment: load model from MLflow Registry
+        mlflow_tracking_uri = os.getenv(
+            "MLFLOW_TRACKING_URI",
+            f"sqlite:///{PROJECT_ROOT / 'mlflow.db'}"
         )
 
-    print("Loading YOLO model inside Docker...")
-    model = YOLO(str(MODEL_PATH))
+        mlflow.set_tracking_uri(mlflow_tracking_uri)
 
-else:
+        model_uri = "models:/RetailVisionDetector/1"
 
-    # Local environment: load model from MLflow Registry
-    MLFLOW_TRACKING_URI = os.getenv(
-        "MLFLOW_TRACKING_URI",
-        f"sqlite:///{PROJECT_ROOT / 'mlflow.db'}"
-    )
+        print("Loading Retail Vision model from MLflow Registry...")
 
-    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+        registered_model = mlflow.pyfunc.load_model(model_uri)
 
-    MODEL_URI = "models:/RetailVisionDetector/1"
+        model_wrapper = registered_model.unwrap_python_model()
 
-    print("Loading Retail Vision model from MLflow Registry...")
+        model = model_wrapper.model
 
-    registered_model = mlflow.pyfunc.load_model(MODEL_URI)
+    print("Retail Vision model loaded successfully!")
 
-    # Extract the underlying YOLO model
-    model_wrapper = registered_model.unwrap_python_model()
-    model = model_wrapper.model
-
-
-print("Retail Vision model loaded successfully!")
+    return model
 
 
 # --------------------------------------------------
@@ -74,6 +80,9 @@ def predict_image(
         raise FileNotFoundError(
             f"Input image not found: {image_path}"
         )
+
+    # Load model only when inference is requested
+    model = load_model()
 
     start_time = time.perf_counter()
 
